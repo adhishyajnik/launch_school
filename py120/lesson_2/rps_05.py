@@ -9,37 +9,25 @@ import random
 
 
 class Move:
-    A_BEATS_B = (
-        ("rock", "scissors"),
-        ("rock", "lizard"),
-        ("paper", "rock"),
-        ("paper", "spock"),
-        ("scissors", "paper"),
-        ("scissors", "lizard"),
-        ("lizard", "spock"),
-        ("lizard", "paper"),
-        ("spock", "scissors"),
-        ("spock", "rock"),
-    )
-
     def __init__(self):
-        self._move = None
+        pass
 
     def __eq__(self, other):
         if not isinstance(other, Move):
             return NotImplemented
-        return self._move == other._move
+        return type(self) is type(other)
 
     def __gt__(self, other):
         if not isinstance(other, Move):
             return NotImplemented
-        return (self._move, other._move) in Move.A_BEATS_B
+        return (type(self), type(other)) in RPSGame.A_BEATS_B
+
+    def __str__(self):
+        return type(self).__name__
 
 
 class Rock(Move):
-    def __init__(self):
-        super().__init__()
-        self._move = self.__class__.__name__.lower()
+    pass
 
 
 class Paper(Move):
@@ -59,7 +47,14 @@ class Spock(Move):
 
 
 class Player:
-    CHOICES = ("rock", "paper", "scissors", "lizard", "spock", "q")
+    OPTIONS = {
+        "rock": Rock(),
+        "paper": Paper(),
+        "scissors": Scissors(),
+        "lizard": Lizard(),
+        "spock": Spock(),
+        "q": "q",
+    }
 
     def __init__(self):
         self.move = None
@@ -79,12 +74,12 @@ class Human(Player):
 
         while True:
             choice = input(prompt).strip().lower()
-            if choice in Player.CHOICES:
+            if choice in Player.OPTIONS:
                 break
 
             print(f"Sorry, {choice} is not valid")
 
-        self.move = choice
+        self.move = Player.OPTIONS[choice]
 
 
 class Computer(Player):
@@ -92,7 +87,7 @@ class Computer(Player):
         super().__init__()
 
     def choose(self):
-        self.move = random.choice(Player.CHOICES[:5])
+        self.move = random.choice(list(Player.OPTIONS.values())[:5])
 
 
 class Score:
@@ -107,7 +102,7 @@ class Score:
         self.computer_pts = 0
 
     def add_point(self, player: Player):
-        if player.__class__.__name__ == "Human":
+        if type(player) is Human:
             self.human_pts += 1
         else:
             self.computer_pts += 1
@@ -137,16 +132,16 @@ class Score:
 
 class RPSGame:
     A_BEATS_B = (
-        ("rock", "scissors"),
-        ("rock", "lizard"),
-        ("paper", "rock"),
-        ("paper", "spock"),
-        ("scissors", "paper"),
-        ("scissors", "lizard"),
-        ("lizard", "spock"),
-        ("lizard", "paper"),
-        ("spock", "scissors"),
-        ("spock", "rock"),
+        (Rock, Scissors),
+        (Rock, Lizard),
+        (Paper, Rock),
+        (Paper, Spock),
+        (Scissors, Paper),
+        (Scissors, Lizard),
+        (Lizard, Spock),
+        (Lizard, Paper),
+        (Spock, Scissors),
+        (Spock, Rock),
     )
 
     def __init__(self):
@@ -168,12 +163,12 @@ class RPSGame:
         human, human_move = self._human, self._human.move
         computer, computer_move = self._computer, self._computer.move
 
-        print(f"You chose: {human_move}")
-        print(f"The computer chose: {computer_move}")
+        print(f"You chose: {str(human_move).lower()}")
+        print(f"The computer chose: {str(computer_move).lower()}")
 
         if human_move == computer_move:
             print("It's a tie")
-        elif (human_move, computer_move) in RPSGame.A_BEATS_B:
+        elif human_move < computer_move:
             self._score.add_point(human)
             if self._score.human_pts != self._score.win_score:
                 print("You win this point!")
