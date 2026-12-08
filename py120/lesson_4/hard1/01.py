@@ -94,7 +94,7 @@ class Motorcycle(WheeledVehicle):
         super().__init__([20, 20], 80, 8.0)
 
 
-class Catamaran(FueledVehicleMixin):
+class AquaticVehicle(FueledVehicleMixin):
     def __init__(
         self,
         number_propellers,
@@ -106,3 +106,45 @@ class Catamaran(FueledVehicleMixin):
         self.hulls = number_hulls
         self.set_fuel_efficiency(kilometers_per_liter)
         self.set_fuel_capacity(liters_of_fuel_capacity)
+
+
+class Catamaran(AquaticVehicle):
+    def __init__(self):
+        # 2 props, 2 hulls
+        super().__init__(2, 2, 2, 850)
+
+
+subaru = Auto()
+harley = Motorcycle()
+outremer = Catamaran()
+
+for idx in range(len(subaru.tires)):
+    print(f"Subaru Tire {idx + 1}: {subaru.tire_pressure(idx)} psi")
+print(f"Subaru Fuel Capacity: {subaru.fuel_capacity} L")
+print(f"Subaru Fuel Efficiency: {subaru.fuel_efficiency} km/L")
+print(f"Subaru Range: {subaru.range()} km")
+
+print()
+
+for idx in range(len(harley.tires)):
+    print(f"Harley Tire {idx + 1}: {harley.tire_pressure(idx)} psi")
+print(f"Harley Fuel Capacity: {harley.fuel_capacity} L")
+print(f"Harley Fuel Efficiency: {harley.fuel_efficiency} km/L")
+print(f"Harley Range: {harley.range()} km")
+
+print()
+
+print(f"Outremer Hulls: {outremer.hulls}")
+print(f"Outremer Props: {outremer.propellers}")
+print(f"Outremer Fuel Capacity: {outremer.fuel_capacity} L")
+print(f"Outremer Fuel Efficiency: {outremer.fuel_efficiency} km/L")
+print(f"Outremer Range: {outremer.range()} km")
+
+print()
+
+print("Let's inflate the Subaru's front tires to 32 psi.")
+for idx in range(2):
+    subaru.inflate_tire(idx, 32)
+
+for idx in range(len(subaru.tires)):
+    print(f"Subaru Tire {idx + 1}: {subaru.tire_pressure(idx)} psi")
