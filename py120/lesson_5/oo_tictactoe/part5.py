@@ -1,4 +1,14 @@
 import random
+import os
+
+
+def clear_screen():
+    os.system("clear")
+
+
+def print_empty_lines(number=0):
+    for _ in range(number):
+        print()
 
 
 class Board:
@@ -32,6 +42,13 @@ class Board:
             key for key, square in self.squares.items() if square.is_unused()
         ]
 
+    def is_full(self):
+        return len(self.unused_squares()) == 0
+
+    def count_markers_for(self, player, keys):
+        markers = [self.squares[key].marker for key in keys]
+        return markers.count(player.marker)
+
 
 class Square:
     INITIAL_MARKER = " "
@@ -54,13 +71,6 @@ class Square:
 
     def is_unused(self):
         return self.marker == self.INITIAL_MARKER
-
-
-class Row:
-    def __init__(self):
-        # STUB
-        # We need a way to identify a row of three squares
-        pass
 
 
 class Player:
@@ -87,12 +97,25 @@ class Computer(Player):
 
 
 class TTTGame:
+    POSSIBLE_WINNING_ROWS = (
+        (1, 2, 3),  # row 1
+        (4, 5, 6),  # row 2
+        (7, 8, 9),  # row 3
+        (1, 4, 7),  # col 1
+        (2, 5, 8),  # col 2
+        (3, 6, 9),  # col 3
+        (1, 5, 9),  # diag 1
+        (3, 5, 7),  # diag 2
+    )
+
     def __init__(self):
         self.board = Board()
         self.human = Human()
         self.computer = Computer()
 
     def play(self):
+        clear_screen()
+
         self.display_welcome_message()
 
         while True:
@@ -106,22 +129,36 @@ class TTTGame:
             if self.is_game_over():
                 break
 
+            clear_screen()
+            print_empty_lines(2)
+
+        clear_screen()
+        print_empty_lines(2)
+
         self.board.display()
+        print_empty_lines(1)
         self.display_results()
         self.display_goodbye_message()
 
+    def is_winner(self, player):
+        for row in TTTGame.POSSIBLE_WINNING_ROWS:
+            if self.three_in_a_row(player, row):
+                return True
+        return False
+
     def display_results(self):
-        # STUB
-        # Show the results of the game (win, lose, tie)
-        pass
+        if self.is_winner(self.human):
+            print("You won! Congratulations!")
+        elif self.is_winner(self.computer):
+            print("I won! I won! Take that, human!")
+        else:
+            print("A tie game. How boring.")
 
     def display_welcome_message(self):
-        print("Welcome to Tic-Tac-Toe!")
-        pass
+        print("Welcome to Tic-Tac-Toe!\n")
 
     def display_goodbye_message(self):
         print("Thanks for playing Tic-Tac-Toe! Goodbye!")
-        pass
 
     def human_moves(self):
         valid_choices = self.board.unused_squares()
@@ -129,6 +166,7 @@ class TTTGame:
         choices_str = ", ".join(choices_list)
 
         while True:
+            print_empty_lines(1)
             prompt = f"Choose a square ({choices_str}): "
             choice = input(prompt)
             try:
@@ -138,8 +176,11 @@ class TTTGame:
             except ValueError:
                 pass
 
+            clear_screen()
+            print_empty_lines(2)
+            self.board.display()
+            print_empty_lines(1)
             print("Sorry, that's not a valid choice.")
-            print()
 
         self.board.mark_square_at(choice, self.human.marker)
 
@@ -148,10 +189,14 @@ class TTTGame:
         choice = random.choice(valid_choices)
         self.board.mark_square_at(choice, self.computer.marker)
 
+    def three_in_a_row(self, player, row):
+        return self.board.count_markers_for(player, row) == 3
+
+    def someone_won(self):
+        return self.is_winner(self.human) or self.is_winner(self.computer)
+
     def is_game_over(self):
-        # STUB
-        # We'll start by assuming the game never ends and return False for now
-        return False
+        return self.board.is_full() or self.someone_won()
 
 
 game = TTTGame()
