@@ -48,14 +48,6 @@ class Square:
         self._marker = marker
 
 
-class Marker:
-    def __init__(self):
-        # STUB
-        # A marker represents a board square that belongs to a particular
-        #   player/was chosen by a particular player.
-        pass
-
-
 class Row:
     def __init__(self):
         # STUB
