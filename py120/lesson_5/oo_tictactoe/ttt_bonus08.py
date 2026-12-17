@@ -1,0 +1,394 @@
+import random
+import os
+
+
+class ConsoleMixin:
+    @staticmethod
+    def clear_screen():
+        os.system("clear")
+
+    @staticmethod
+    def print_empty_lines(number=1):
+        for _ in range(number):
+            print()
+
+    @staticmethod
+    def join_or(iterable, sep=", ", conj="or"):
+        if len(iterable) == 0:
+            return ""
+        if len(iterable) == 1:
+            return str(iterable[0])
+        if len(iterable) == 2:
+            return f"{str(iterable[0])} {conj} {str(iterable[1])}"
+
+        strings = [str(elem) for elem in iterable]
+        joined = sep.join(strings[:-1]) + f"{sep}{conj} {strings[-1]}"
+        return joined
+
+
+class Board(ConsoleMixin):
+    MIDDLE_SQUARE = 5
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.squares = {key: Square() for key in range(1, 10)}
+
+    def display(self):
+        print("     |     |")
+        print(
+            f"  {self.squares[1]}  |  {self.squares[2]}  |  {self.squares[3]}"
+        )
+        print("     |     |")
+        print("-----+-----+-----")
+        print("     |     |")
+        print(
+            f"  {self.squares[4]}  |  {self.squares[5]}  |  {self.squares[6]}"
+        )
+        print("     |     |")
+        print("-----+-----+-----")
+        print("     |     |")
+        print(
+            f"  {self.squares[7]}  |  {self.squares[8]}  |  {self.squares[9]}"
+        )
+        print("     |     |")
+
+    def display_with_clear(self):
+        self.clear_screen()
+        self.print_empty_lines(2)
+        self.display()
+
+    def mark_square_at(self, choice, marker):
+        self.squares[choice].marker = marker
+
+    def unused_squares(self):
+        return [
+            key for key, square in self.squares.items() if square.is_unused()
+        ]
+
+    def is_full(self):
+        return len(self.unused_squares()) == 0
+
+    def n_in_a_row(self, player, row, n):
+        return self._count_markers_for(player, row) == n
+
+    def strategic_square(self, player):
+        defense_square = None
+        for row in TTTGame.POSSIBLE_WINNING_ROWS:
+            if self._one_empty_sq(row):
+                if self.n_in_a_row(player, row, 2):
+                    return self._one_empty_sq(row)
+                if self.n_in_a_row(player, row, 0):
+                    defense_square = self._one_empty_sq(row)
+        return defense_square
+
+    def _count_markers_for(self, player, keys):
+        markers = [self.squares[key].marker for key in keys]
+        return markers.count(player.marker)
+
+    def _one_empty_sq(self, row):
+        empty_squares = set(self.unused_squares()) & set(row)
+        if len(empty_squares) == 1:
+            return empty_squares.pop()
+        return None
+
+
+class Square:
+    INITIAL_MARKER = " "
+    HUMAN_MARKER = "X"
+    COMPUTER_MARKER = "O"
+
+    def __init__(self, marker=INITIAL_MARKER):
+        self._marker = marker
+
+    def __str__(self):
+        return self.marker
+
+    @property
+    def marker(self):
+        return self._marker
+
+    @marker.setter
+    def marker(self, marker):
+        self._marker = marker
+
+    def is_unused(self):
+        return self.marker == self.INITIAL_MARKER
+
+
+class Player:
+    def __init__(self, marker):
+        self.marker = marker
+        self.score = 0
+
+    @property
+    def marker(self):
+        return self._marker
+
+    @marker.setter
+    def marker(self, value):
+        self._marker = value
+
+    @property
+    def score(self):
+        return self._score
+
+    @score.setter
+    def score(self, score):
+        self._score = score
+
+
+class Human(ConsoleMixin, Player):
+    def __init__(self):
+        super().__init__(Square.HUMAN_MARKER)
+
+    def mark(self, board: Board):
+        valid_choices = board.unused_squares()
+        choices_str = self.join_or(valid_choices)
+
+        while True:
+            self.print_empty_lines()
+            print(f"Choose a square ({choices_str}): ")
+            self.print_empty_lines()
+            choice = input("> ")
+
+            try:
+                choice = int(choice)
+                if choice in valid_choices:
+                    break
+            except ValueError:
+                pass
+
+            board.display_with_clear()
+            self.print_empty_lines()
+            print("Sorry, that's not a valid choice.")
+
+        board.mark_square_at(choice, self.marker)
+
+
+class Computer(Player):
+    def __init__(self):
+        super().__init__(Square.COMPUTER_MARKER)
+
+    def mark(self, board: Board):
+        choice = board.strategic_square(self)
+        if choice is None:
+            valid_choices = board.unused_squares()
+            if board.MIDDLE_SQUARE in valid_choices:
+                choice = board.MIDDLE_SQUARE
+            else:
+                choice = random.choice(valid_choices)
+
+        board.mark_square_at(choice, self.marker)
+
+
+class Options(ConsoleMixin):
+    def __init__(self):
+        self._winning_score = None
+        self._manual_repeat = False
+        self.turn_order = None
+
+    @property
+    def winning_score(self):
+        return self._winning_score
+
+    @property
+    def manual_repeat(self):
+        return self._manual_repeat
+
+    @property
+    def turn_order(self):
+        return self._turn_order
+
+    @turn_order.setter
+    def turn_order(self, turn_order):
+        self._turn_order = turn_order
+
+    def _prompt_winning_score(self):
+        print("How many wins ends the game?")
+        while True:
+            self.print_empty_lines()
+            n = input("> ").strip()
+            try:
+                n = int(n)
+                if n > 0:
+                    break
+            except ValueError:
+                pass
+
+            self.print_empty_lines()
+            print("Please enter a positive integer.")
+
+        return n
+
+    def _set_rules(self, mode):
+        if mode == 1:
+            self.print_empty_lines()
+            self._winning_score = self._prompt_winning_score()
+
+        self._manual_repeat = mode == 2
+
+    def set(self):
+        print(
+            "What mode do you want to play? (1 or 2)",
+            "    1. First to n games wins",
+            "    2. Unlimited games",
+            sep="\n",
+        )
+        while True:
+            self.print_empty_lines()
+            mode = input("> ").strip()
+            try:
+                mode = int(mode)
+                if mode in [1, 2]:
+                    break
+            except ValueError:
+                pass
+
+            self.print_empty_lines()
+            print("Please enter 1 or 2 only.")
+
+        self._set_rules(mode)
+
+
+class TTTGame(ConsoleMixin):
+    POSSIBLE_WINNING_ROWS = (
+        (1, 2, 3),  # row 1
+        (4, 5, 6),  # row 2
+        (7, 8, 9),  # row 3
+        (1, 4, 7),  # col 1
+        (2, 5, 8),  # col 2
+        (3, 6, 9),  # col 3
+        (1, 5, 9),  # diag 1
+        (3, 5, 7),  # diag 2
+    )
+
+    def __init__(self):
+        self.board = Board()
+        self.human = Human()
+        self.computer = Computer()
+        self.options = Options()
+        self.options.turn_order = [self.human, self.computer]
+
+    def play(self):
+        self.clear_screen()
+
+        self._display_welcome_message()
+
+        self.print_empty_lines()
+        self.options.set()
+
+        self.print_empty_lines()
+        input("Press any key to start the game.")
+
+        keep_playing = True
+        while keep_playing:  # play games until winning score or user quits
+            self.board.display_with_clear()
+
+            while not self._is_game_over():  # play until a single game is over
+                for player in self.options.turn_order:
+                    player.mark(self.board)
+                    if self._is_game_over():
+                        break
+
+                    self.board.display_with_clear()
+
+            self.board.display_with_clear()
+
+            self.print_empty_lines()
+            self._display_results()
+
+            self.print_empty_lines()
+            self._update_score()
+            self._display_score()
+
+            if self.options.manual_repeat:
+                keep_playing = self._play_again()
+            else:
+                keep_playing = self._is_not_winning_score()
+                if keep_playing:
+                    self.print_empty_lines()
+                    input("Press any key to start the next game.")
+
+            if keep_playing:
+                self._reverse_turn_order()
+                self.board.reset()
+
+        self._default_turn_order()
+        self.options.manual_repeat = False
+        self.print_empty_lines()
+        self._display_goodbye_message()
+
+    def _display_welcome_message(self):
+        print("Welcome to Tic-Tac-Toe!")
+        self.print_empty_lines()
+
+    def _display_goodbye_message(self):
+        print("Thanks for playing Tic-Tac-Toe! Goodbye!")
+
+    def _is_game_winner(self, player):
+        for row in TTTGame.POSSIBLE_WINNING_ROWS:
+            if self.board.n_in_a_row(player, row, 3):
+                return True
+        return False
+
+    def _someone_won_game(self):
+        return self._is_game_winner(self.human) or self._is_game_winner(
+            self.computer
+        )
+
+    def _is_game_over(self):
+        return self.board.is_full() or self._someone_won_game()
+
+    def _update_score(self):
+        if self._someone_won_game():
+            if self._is_game_winner(self.human):
+                self.human.score += 1
+            elif self._is_game_winner(self.computer):
+                self.computer.score += 1
+
+    def _display_results(self):
+        if self._is_game_winner(self.human):
+            print("You won! Congratulations!")
+        elif self._is_game_winner(self.computer):
+            print("I won! I won! Take that, human!")
+        else:
+            print("A tie game. How boring.")
+
+    def _display_score(self):
+        print(
+            f"You've won {self.human.score}. I've won {self.computer.score}."
+        )
+
+    def _is_not_winning_score(self):
+        return self.options.winning_score not in [
+            self.human.score,
+            self.computer.score,
+        ]
+
+    def _play_again(self):
+        self.print_empty_lines()
+        print("Would you like to play again? (y/n)")
+
+        while True:
+            self.print_empty_lines()
+            choice = input("> ").strip().casefold()
+
+            if choice in ["y", "n"]:
+                break
+
+            self.print_empty_lines()
+            print("Please enter y or n (case-insensitive)")
+
+        return choice == "y"
+
+    def _reverse_turn_order(self):
+        self.options.turn_order.reverse()
+
+    def _default_turn_order(self):
+        self.options.turn_order = [self.human, self.computer]
+
+
+game = TTTGame()
+game.play()
