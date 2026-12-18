@@ -25,6 +25,9 @@ class ConsoleMixin:
         joined = sep.join(strings[:-1]) + f"{sep}{conj} {strings[-1]}"
         return joined
 
+    def set_quit(self, boolean):
+        self.quit = boolean
+
 
 class Board(ConsoleMixin):
     middle_square = None
@@ -43,10 +46,10 @@ class Board(ConsoleMixin):
     def size(self, size):
         try:
             size = int(size)
-        except ValueError:
-            raise ValueError("board size must be an integer.")
-        except TypeError:
-            raise TypeError("board size must be an integer.")
+        except ValueError as e:
+            raise ValueError("board size must be an integer.") from e
+        except TypeError as e:
+            raise TypeError("board size must be an integer.") from e
         if not (2 < size < 7):
             raise ValueError("board size must be between 3 and 6 inclusive.")
 
@@ -171,10 +174,11 @@ class Square:
         return self.marker == self.INITIAL_MARKER
 
 
-class Player:
+class Player(ConsoleMixin):
     def __init__(self, marker):
         self.marker = marker
         self.score = 0
+        self.set_quit(False)
 
     @property
     def marker(self):
@@ -193,7 +197,7 @@ class Player:
         self._score = score
 
 
-class Human(ConsoleMixin, Player):
+class Human(Player):
     def __init__(self):
         super().__init__(Square.HUMAN_MARKER)
 
@@ -205,7 +209,11 @@ class Human(ConsoleMixin, Player):
             self.print_empty_lines()
             print(f"Choose a square ({choices_str}): ")
             self.print_empty_lines()
-            choice = input("> ")
+            choice = input("> ").casefold().strip()
+
+            if choice == "q":
+                self.set_quit(True)
+                return
 
             try:
                 choice = int(choice)
@@ -237,13 +245,12 @@ class Computer(Player):
         board.mark_square_at(choice, self.marker)
 
 
-# put keep_playing in Options and set it to True by default
-# set to False if 'q' is input
 class Options(ConsoleMixin):
     def __init__(self):
         self._winning_score = None
         self.manual_repeat = False
         self.turn_order = None
+        self.set_quit(False)
 
     @property
     def winning_score(self):
@@ -269,7 +276,10 @@ class Options(ConsoleMixin):
         print("How many wins ends the game?")
         while True:
             self.print_empty_lines()
-            n = input("> ").strip()
+            n = input("> ").casefold().strip()
+            if n == "q":
+                self.set_quit(True)
+                return None
             try:
                 n = int(n)
                 if n > 0:
@@ -286,6 +296,8 @@ class Options(ConsoleMixin):
         if mode == 1:
             self.print_empty_lines()
             self._winning_score = self._prompt_winning_score()
+            if self.quit:
+                return
 
         self._manual_repeat = mode == 2
 
@@ -299,6 +311,9 @@ class Options(ConsoleMixin):
         while True:
             self.print_empty_lines()
             mode = input("> ").casefold().strip()
+            if mode == "q":
+                self.set_quit(True)
+                return
             try:
                 mode = int(mode)
                 if mode in [1, 2]:
@@ -328,8 +343,15 @@ class TTTGame(ConsoleMixin):
         self.print_empty_lines()
         self.options.set()
 
+        if self.options.quit:
+            self._quit_game()
+            return
+
         self.print_empty_lines()
-        input("Press any key to start the game.")
+        cont = input("Press any key to start the game.").casefold().strip()
+        if cont == "q":
+            self._quit_game()
+            return
 
         keep_playing = True
         while keep_playing:  # play games until winning score or user quits
@@ -338,6 +360,9 @@ class TTTGame(ConsoleMixin):
             while not self._is_game_over():  # play until a single game is over
                 for player in self.options.turn_order:
                     player.mark(self.board)
+                    if player.quit:
+                        self._quit_game()
+                        return
                     if self._is_game_over():
                         break
 
@@ -358,16 +383,20 @@ class TTTGame(ConsoleMixin):
                 keep_playing = self._is_not_winning_score()
                 if keep_playing:
                     self.print_empty_lines()
-                    input("Press any key to start the next game.")
+                    cont = (
+                        input("Press any key to start the next game.")
+                        .casefold()
+                        .strip()
+                    )
+                    if cont == "q":
+                        self._quit_game()
+                        return
 
             if keep_playing:
                 self._reverse_turn_order()
                 self.board.reset()
 
-        self._default_turn_order()
-        self.options.manual_repeat = False
-        self.print_empty_lines()
-        self._display_goodbye_message()
+        self._quit_game()
 
     def _display_welcome_message(self):
         if self.board.size == 3:
@@ -375,7 +404,10 @@ class TTTGame(ConsoleMixin):
         else:
             size_string = f"{self.board.size}x{self.board.size} "
 
-        print(f"Welcome to {size_string}Tic-Tac-Toe!")
+        print(
+            f"Welcome to {size_string}Tic-Tac-Toe!",
+            "Enter q at any time to quit.",
+        )
 
     def _display_goodbye_message(self):
         print("Thanks for playing Tic-Tac-Toe! Goodbye!")
@@ -428,13 +460,22 @@ class TTTGame(ConsoleMixin):
             self.print_empty_lines()
             choice = input("> ").strip().casefold()
 
-            if choice in ["y", "n"]:
+            if choice in ["y", "n", "q"]:
                 break
 
             self.print_empty_lines()
             print("Please enter y or n (case-insensitive)")
 
         return choice == "y"
+
+    def _quit_game(self):
+        self._default_turn_order()
+        self.board.reset()
+        self.options.manual_repeat = False
+        self.options.set_quit(False)
+        self.human.set_quit(False)
+        self.print_empty_lines()
+        self._display_goodbye_message()
 
     def _reverse_turn_order(self):
         self.options.turn_order.reverse()
