@@ -186,7 +186,7 @@ class Computer(Player):
 class Options(ConsoleMixin):
     def __init__(self):
         self._winning_score = None
-        self._manual_repeat = False
+        self.manual_repeat = False
         self.turn_order = None
 
     @property
@@ -196,6 +196,10 @@ class Options(ConsoleMixin):
     @property
     def manual_repeat(self):
         return self._manual_repeat
+
+    @manual_repeat.setter
+    def manual_repeat(self, manual_repeat):
+        self._manual_repeat = manual_repeat
 
     @property
     def turn_order(self):
