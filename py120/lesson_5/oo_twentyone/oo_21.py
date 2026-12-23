@@ -146,6 +146,7 @@ Inital organization:
 
 import os
 import sys
+import time
 import random
 
 
@@ -163,19 +164,39 @@ def clear_console():
 
 
 def clear_below_line(n):
-    sys.stdout.write(f"\033[{n + 1};1H\033]J")
+    sys.stdout.write(f"\033[{n + 1};1H\033[J")
     sys.stdout.flush()
 
 
 class TwentyOneGame:
     BLACKJACK = 21
-    MAX_WIDTH = 37
+    MAX_WIDTH = 79
 
     def __init__(self):
         self.dealer = Dealer()
         self.player = Player()
         self.deck = Deck()
         self.phase = ""
+
+    @staticmethod
+    def sym_star_str(
+        stars,
+        content="",
+        pre_spaces=0,
+        char="*",
+        full_width=MAX_WIDTH,
+    ):
+        if stars >= full_width:
+            return char * stars
+        if stars + (pre_spaces * 2) >= full_width:
+            return (" " * pre_spaces) + (char * stars)
+        remaining_space = full_width - (pre_spaces * 2) - (stars * 2)
+        return (
+            (" " * pre_spaces)
+            + (char * stars)
+            + (content.center(remaining_space))
+            + (char * stars)
+        )
 
     def welcome(self):
         print("Welcome to Twenty-One! Enter q at any time to quit.")
@@ -202,45 +223,39 @@ class TwentyOneGame:
             self.initial_deal()
 
             self.phase = "Cards have been dealt"
-            self.display_hands()
+            self.display_table()
             pause()
 
+            self.player_turn()
             self.phase = "Do you want to 1. hit or 2. stay?"
-            self.display_hands()
+            self.display_table()
 
-            self.player.take_turn(self.deck)
+            while True:
+                if self.player.prompt_move() == "hit":
+                    self.player.hit(self.deck)
+                    self.display_table()
+                    if self.player.hand.points > TwentyOneGame.BLACKJACK:
+                        self.player.bust = True
+                        break
+                else:
+                    break
+
+            # self.player.take_turn(self.deck)
 
             if self.player.bust:
                 self.phase = "You went bust"
             else:
-                self.phase = "Dealer's turn"
-                self.display_hands()
-                self.dealer.take_turn(self.deck)
-                self.phase = f"Dealer hit {self.dealer.num_hits} times"
-                if self.dealer.bust():
-                    self.phase += " and went bust"
-                else:
-                    self.phase += " and stayed"
+                self.dealer_turn()
 
-            self.display_hands()
             pause()
 
-            if not all([self.player.bust, self.dealer.bust]):
-                self.dealer.hand.reveal()
-                if self.player.hand.points > self.dealer.hand.points:
-                    self.player.win = True
-                    self.phase = "You won!"
-                elif self.player.hand.points < self.dealer.hand.points:
-                    self.dealer.win = True
-                    self.phase = "The dealer won"
-                else:
-                    self.phase = "It's a tie"
-                self.display_hands()
+            if self.player.bust == self.dealer.bust == False:
+                self.reveal()
 
             self.pay_out()
 
             self.phase = "Would you like to play again?"
-            self.display_hands()
+            self.display_table()
 
             self.player.reset()
             self.dealer.reset()
@@ -263,13 +278,92 @@ class TwentyOneGame:
 
     @phase.setter
     def phase(self, phase):
-        self._phase = phase.center(TwentyOneGame.MAX_WIDTH)
+        self._phase = phase
+
+    def ellipses_pause(self, times=1):
+        for _ in range(times):
+            for _ in range(3):
+                time.sleep(1)
+                self.phase += ". "
+                self.display_table()
+            self.phase = self.phase[:-6]
 
     def initial_deal(self):
         for _ in range(2):
-            self.player.hand += deck.pop()
-            self.dealer.hand += deck.pop()
-        self.dealer.hand[-1].hidden = True
+            self.player.hand += self.deck.pop()
+            self.dealer.hand += self.deck.pop()
+        self.dealer.hand.cards[-1].hidden = True
+
+    def dealer_turn(self):
+        self.phase = "Dealer's turn"
+        self.display_table()
+        self.ellipses_pause()
+
+        self.dealer.hand.calculate_points()
+        while self.dealer.hand.points < 17:
+            self.dealer.hit(self.deck)
+            time.sleep(0.7)
+            self.phase = "Dealer hits"
+            self.display_table()
+            self.ellipses_pause()
+            self.phase = ""
+            self.display_table()
+            self.dealer.hand.calculate_points()
+
+        if self.dealer.hand.points > TwentyOneGame.BLACKJACK:
+            self.dealer.bust = True
+
+        if self.dealer.bust():
+            self.phase = "Dealer went bust"
+        else:
+            self.ellipses_pause()
+            self.phase = "Dealer stayed"
+
+        self.display_table()
+
+    def display_table(self):
+        dealer_header = f"Dealer: {self.dealer.hand.get_points()}"
+        player_header = (
+            f"You: {self.player.hand.get_points()}"
+            + " -- "
+            + f"Bet: ${self.player.bet}"
+            + " -- "
+            + f"Cash: ${self.player.wallet}"
+        )
+        phase = self.phase
+        dealer_hand_strings = self.dealer.hand.get_hand_strs()
+        player_hand_strings = self.player.hand.get_hand_strs()
+
+        card_table_layout = [
+            (79, "", 0),
+            (3, dealer_header, 0),
+            (3, dealer_hand_strings[0], 0),
+            (3, dealer_hand_strings[1], 0),
+            (3, dealer_hand_strings[2], 0),
+            (3, dealer_hand_strings[3], 1),
+            (3, dealer_hand_strings[4], 1),
+            (3, "", 1),
+            (3, phase.strip(), 2),
+            (3, "", 2),
+            (3, player_header, 3),
+            (3, player_hand_strings[0], 5),
+            (4, player_hand_strings[1], 6),
+            (4, player_hand_strings[2], 9),
+            (4, player_hand_strings[3], 11),
+            (5, player_hand_strings[4], 13),
+            (9, "", 17),
+            (31, "", 24),
+        ]
+
+        lines = [
+            self.sym_star_str(line[0], line[1], line[2])
+            for line in card_table_layout
+        ]
+
+        clear_console()
+        for line in lines:
+            print(line)
+        print_empty_lines()
 
     def display_hands(self):
         clear_console()
@@ -290,7 +384,7 @@ class TwentyOneGame:
             "--",
             f"Bet: ${self.player.bet}",
             "--",
-            f"Cash: ${self.player.wallet}".center(TwentyOneGame.MAX_WIDTH),
+            f"Cash: ${self.player.wallet}",
         ]
         print(" ".join(you_line).center(TwentyOneGame.MAX_WIDTH))
         self.player.hand.display()
@@ -311,6 +405,25 @@ class TwentyOneGame:
             print("Please enter a positive integer amount.")
 
         return amount
+
+    def reveal(self):
+        self.phase = "Reveal!"
+        for card in self.dealer.hand.cards[1:]:
+            card.hidden = False
+            self.display_table()
+            time.sleep(0.4)
+
+        if self.player.hand.points > self.dealer.hand.points:
+            self.player.win = True
+            self.phase = "You won!"
+        elif self.player.hand.points < self.dealer.hand.points:
+            self.dealer.win = True
+            self.phase = "The dealer won"
+        else:
+            self.phase = "It's a tie"
+
+        time.sleep(0.6)
+        self.display_table()
 
     def pay_out(self):
         pass
@@ -359,7 +472,7 @@ class Player(Participant):
         while True:
             if self.prompt_move() == "hit":
                 self.hit(deck)
-                clear_below_line(11)
+                clear_below_line(10)
                 you_line = [
                     f"You: {self.hand.get_points()}",
                     "--",
@@ -393,7 +506,7 @@ class Player(Participant):
             print("Please enter 1 to hit or 2 to stay.")
             print_empty_lines()
 
-        return "hit" if move == 1 else None
+        return "hit" if move == 1 else "stay"
 
     def hit(self, deck):
         self.hand += deck.pop()
@@ -435,6 +548,65 @@ class Hand:
         if self.cards:
             for card in self.cards:
                 card.hidden = False
+
+    def get_hand_strs(self):
+        # fmt: off
+        hand_strings = []
+
+        hand_strings.append(
+            [
+                "╭⁻⁻"
+                if card != self.cards[-1]
+                else "╭⁻⁻⁻⁻⁻╮"
+                for card in self.cards
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "|  "
+                if card.hidden
+                else f"|{card.rank.ljust(2)}"
+                for card in self.cards[:-1]
+            ] + [
+                "|     |"
+                if self.cards[-1].hidden
+                else f"|{self.cards[-1].rank.ljust(5)}|"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "|  "
+                for _ in self.cards[:-1]
+            ] + [
+                "|     |" if self.cards[-1].hidden
+                else f"|{self.cards[-1].symbol.center(5)}|"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "|  "
+                for _ in self.cards[:-1]
+            ] + [
+                "|     |"
+                if self.cards[-1].hidden
+                else f"|{self.cards[-1].rank.rjust(5)}|"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "╰−−"
+                if card != self.cards[-1]
+                else "╰−−−−−╯"
+                for card in self.cards
+            ]
+        )
+        # fmt: on
+
+        return ["".join(hand_string) for hand_string in hand_strings]
 
     def display(self):
         if self.cards:
@@ -553,30 +725,12 @@ class Card:
         self._hidden = boolean
 
 
-"""
-a_sp = Card("A", "Spades")
-a_cb = Card("A", "Clubs")
-a_dm = Card("A", "Diamonds")
-a_ht = Card("A", "Hearts")
+game = TwentyOneGame()
+game.initial_deal()
+game.phase = "Cards have been dealt"
+game.display_table()
+pause()
 
-print(a_sp)
-print(a_cb)
-print(a_dm)
-print(a_ht)
-"""
-
-deck = Deck()
-hand = Hand()
-
-for _ in range(4):
-    hand += deck.pop()
-
-"""
-for card in hand.cards[2:]:
-    card.hidden = True
-"""
-
-hand.display()
-hand.display_points()
-
-# hand.reveal()
+clear_below_line(10)
+pause()
+game.display_table()
