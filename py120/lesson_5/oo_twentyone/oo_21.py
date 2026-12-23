@@ -145,9 +145,9 @@ Inital organization:
 """
 
 import os
+import random
 import sys
 import time
-import random
 
 
 def print_empty_lines(num=1):
@@ -155,14 +155,15 @@ def print_empty_lines(num=1):
         print()
 
 
-def pause():
-    input("Press any key to continue.")
+def press_any_key(verb="continue"):
+    input(f"Press any key to {verb} ")
 
 
 def clear_console():
     os.system("clear")
 
 
+# deprecated
 def clear_below_line(n):
     sys.stdout.write(f"\033[{n + 1};1H\033[J")
     sys.stdout.flush()
@@ -170,13 +171,8 @@ def clear_below_line(n):
 
 class TwentyOneGame:
     BLACKJACK = 21
+    DEALER_HIT_THRESHHOLD = 17
     MAX_WIDTH = 79
-
-    def __init__(self):
-        self.dealer = Dealer()
-        self.player = Player()
-        self.deck = Deck()
-        self.phase = ""
 
     @staticmethod
     def sym_star_str(
@@ -198,79 +194,11 @@ class TwentyOneGame:
             + (char * stars)
         )
 
-    def welcome(self):
-        print("Welcome to Twenty-One! Enter q at any time to quit.")
-
-    def goodbye(self):
-        print("Thanks for playing Twenty-One! Goodbye!")
-
-    def play(self):
-        clear_console()
-
-        self.player.wallet = self.prompt_amount(
-            "How much cash is in your wallet?"
-        )
-
-        while True:  # play rounds until player quits/runs out of cash
-            clear_console()
-
-            self.player.bet = self.prompt_amount(
-                "How much do you want to wager?"
-            )
-
-            clear_console()
-
-            self.initial_deal()
-
-            self.phase = "Cards have been dealt"
-            self.display_table()
-            pause()
-
-            self.player_turn()
-            self.phase = "Do you want to 1. hit or 2. stay?"
-            self.display_table()
-
-            while True:
-                if self.player.prompt_move() == "hit":
-                    self.player.hit(self.deck)
-                    self.display_table()
-                    if self.player.hand.points > TwentyOneGame.BLACKJACK:
-                        self.player.bust = True
-                        break
-                else:
-                    break
-
-            # self.player.take_turn(self.deck)
-
-            if self.player.bust:
-                self.phase = "You went bust"
-            else:
-                self.dealer_turn()
-
-            pause()
-
-            if self.player.bust == self.dealer.bust == False:
-                self.reveal()
-
-            self.pay_out()
-
-            self.phase = "Would you like to play again?"
-            self.display_table()
-
-            self.player.reset()
-            self.dealer.reset()
-            if not self.play_again():
-                self.deck.reset()
-                break
-            else:
-                if (
-                    Deck.STANDARD_DECK * 0.5
-                    < len(self.deck)
-                    < Deck.STANDARD_DECK * 0.75
-                ):
-                    self.deck.reset()
-
-        self.goodbye()
+    def __init__(self):
+        self.dealer = Dealer()
+        self.player = Player()
+        self.deck = Deck()
+        self.phase = ""
 
     @property
     def phase(self):
@@ -280,59 +208,21 @@ class TwentyOneGame:
     def phase(self, phase):
         self._phase = phase
 
-    def ellipses_pause(self, times=1):
-        for _ in range(times):
-            for _ in range(3):
-                time.sleep(1)
-                self.phase += ". "
-                self.display_table()
-            self.phase = self.phase[:-6]
-
-    def initial_deal(self):
-        for _ in range(2):
-            self.player.hand += self.deck.pop()
-            self.dealer.hand += self.deck.pop()
-        self.dealer.hand.cards[-1].hidden = True
-
-    def dealer_turn(self):
-        self.phase = "Dealer's turn"
-        self.display_table()
-        self.ellipses_pause()
-
-        self.dealer.hand.calculate_points()
-        while self.dealer.hand.points < 17:
-            self.dealer.hit(self.deck)
-            time.sleep(0.7)
-            self.phase = "Dealer hits"
-            self.display_table()
-            self.ellipses_pause()
-            self.phase = ""
-            self.display_table()
-            self.dealer.hand.calculate_points()
-
-        if self.dealer.hand.points > TwentyOneGame.BLACKJACK:
-            self.dealer.bust = True
-
-        if self.dealer.bust():
-            self.phase = "Dealer went bust"
-        else:
-            self.ellipses_pause()
-            self.phase = "Dealer stayed"
-
-        self.display_table()
-
-    def display_table(self):
-        dealer_header = f"Dealer: {self.dealer.hand.get_points()}"
+    def display_table(self, msg=phase):
+        dealer_header = (
+            "Dealer"
+            + f": {self.dealer.points} pts." * self.dealer.show_score()
+        )
         player_header = (
-            f"You: {self.player.hand.get_points()}"
+            f"You: {self.player.points} pts."
             + " -- "
             + f"Bet: ${self.player.bet}"
             + " -- "
             + f"Cash: ${self.player.wallet}"
         )
-        phase = self.phase
-        dealer_hand_strings = self.dealer.hand.get_hand_strs()
-        player_hand_strings = self.player.hand.get_hand_strs()
+        self.phase = msg
+        dealer_hand_strings = self.dealer.hand.get_strings()
+        player_hand_strings = self.player.hand.get_strings()
 
         card_table_layout = [
             (79, "", 0),
@@ -343,7 +233,7 @@ class TwentyOneGame:
             (3, dealer_hand_strings[3], 1),
             (3, dealer_hand_strings[4], 1),
             (3, "", 1),
-            (3, phase.strip(), 2),
+            (3, self.phase, 2),
             (3, "", 2),
             (3, player_header, 3),
             (3, player_hand_strings[0], 5),
@@ -365,6 +255,86 @@ class TwentyOneGame:
             print(line)
         print_empty_lines()
 
+    def ellipses_phase(self, times=1, align="center"):
+        time.sleep(1)
+        pre_space = align == "center"
+        for _ in range(times):
+            for _ in range(3):
+                self.display_table(("  " * pre_space) + self.phase + ". ")
+                time.sleep(1)
+            self.display_table(self.phase[6:-6])
+            time.sleep(1)
+
+    def prompt_amount(self):
+        while True:
+            amount = input("$").strip()
+            try:
+                amount = int(amount)
+                if amount > 0:
+                    return amount
+            except ValueError:
+                pass
+
+            self.display_table()
+            print("Please enter a positive integer amount.")
+            print_empty_lines()
+
+    def initial_deal(self):
+        for card in range(1, 3):
+            self.player.hand += self.deck.pop()
+            self.display_table()
+
+            time.sleep(0.4)
+
+            self.dealer.hand += self.deck.pop()
+            if card == 2:
+                self.dealer.hand.cards[-1].hidden = True
+            self.display_table()
+
+            time.sleep(0.4)
+
+    def player_turn(self):
+        while True:
+            if self.player.hits():
+                self.player.draw_card(self.deck)
+                self.display_table()
+                if self.player.is_bust():
+                    self.dealer.win = True
+                    self.display_table("You went bust")
+
+                    self.pay_out()
+                    self.display_table(self.bet_result())
+                    break
+            else:
+                break
+
+    def dealer_turn(self):
+        self.phase = "Dealer's turn"
+        self.display_table()
+
+        self.ellipses_phase()
+
+        while self.dealer.points < self.DEALER_HIT_THRESHHOLD:
+            self.dealer.draw_card(self.deck)
+            self.display_table("Dealer hits")
+
+            self.ellipses_phase()
+
+            self.display_table("")
+
+            time.sleep(0.7)
+
+        if self.dealer.is_bust():
+            self.player.win = True
+            self.display_table("Dealer went bust")
+            self.pay_out()
+            self.display_table(self.bet_result())
+        else:
+            self.ellipses_phase()
+
+            self.display_table("Dealer stayed")
+
+    # deprecated
     def display_hands(self):
         clear_console()
 
@@ -390,22 +360,6 @@ class TwentyOneGame:
         self.player.hand.display()
         print_empty_lines()
 
-    def prompt_amount(self, prompt):
-        print(prompt)
-        while True:
-            print_empty_lines()
-            amount = input("> ").strip()
-            try:
-                amount = int(amount)
-                if amount > 0:
-                    break
-            except ValueError:
-                pass
-
-            print("Please enter a positive integer amount.")
-
-        return amount
-
     def reveal(self):
         self.phase = "Reveal!"
         for card in self.dealer.hand.cards[1:]:
@@ -413,53 +367,138 @@ class TwentyOneGame:
             self.display_table()
             time.sleep(0.4)
 
-        if self.player.hand.points > self.dealer.hand.points:
+    def winner_or_tie(self):
+        if self.player.points > self.dealer.points:
             self.player.win = True
-            self.phase = "You won!"
-        elif self.player.hand.points < self.dealer.hand.points:
+        elif self.player.points < self.dealer.points:
             self.dealer.win = True
-            self.phase = "The dealer won"
-        else:
-            self.phase = "It's a tie"
 
-        time.sleep(0.6)
-        self.display_table()
+    def display_result(self):
+        if self.player.win:
+            self.display_table("You won!")
+        elif self.dealer.win:
+            self.display_table("The dealer won")
+        else:
+            self.display_table("It's a tie")
+
+        time.sleep(1)
 
     def pay_out(self):
-        pass
+        if self.player.win:
+            self.player.wallet += self.player.bet
+        elif self.dealer.win:
+            self.player.wallet -= self.player.bet
+
+    def display_bet_result(self):
+        if self.player.win:
+            self.display_table(f"You won ${self.player.bet}")
+        elif self.dealer.win:
+            self.display_table(f"You lost ${self.player.bet}")
+        else:
+            self.display_table("")
 
     def play_again(self):
-        pass
+        while True:
+            replay = input("> ").strip().casefold()
+            if replay in "yn":
+                return replay == "y"
+            else:
+                self.display_table()
+                print("Please enter y or n (case-insensitive)")
+                print_empty_lines()
+
+    def play(self):
+        self.display_table(
+            "Welcome to Twenty-One! Enter q at any time to quit."
+        )
+
+        press_any_key()
+
+        self.display_table("How much cash is in your wallet?")
+        self.player.wallet = self.prompt_amount()
+
+        while True:  # play rounds until player quits/runs out of cash
+            self.display_table("How much do you want to bet?")
+            self.player.bet = self.prompt_amount()
+
+            self.initial_deal()
+            self.display_table("Cards have been dealt")
+
+            press_any_key()
+
+            self.display_table("Do you want to hit or stay? (h/s)")
+            self.player_turn()
+
+            if not self.player.bust:
+                self.dealer_turn()
+
+            press_any_key()
+
+            if not self.player.bust and not self.dealer.bust:
+                self.reveal()
+
+                self.winner_or_tie()
+                self.display_result()
+
+                self.pay_out()
+                self.display_bet_result()
+
+                press_any_key()
+
+            self.display_table("Would you like to play again? (y/n)")
+
+            self.player.reset()
+            self.dealer.reset()
+
+            if self.player.wallet == 0:
+                self.deck.reset()
+                self.display_table("You've run out of cash!")
+                press_any_key("exit")
+                break
+
+            if not self.play_again():
+                self.deck.reset()
+                break
+
+            if self.deck.needs_reset():
+                self.deck.reset()
+                self.display_table("The deck has been shuffled")
+                press_any_key()
+
+        self.display_table("Thanks for playing Twenty-One! Goodbye!")
 
 
 class Participant:
     def __init__(self):
         self.reset()
 
+    @property
+    def points(self):
+        return self.hand.points
+
     def reset(self):
         self.hand = Hand()
         self.win = False
         self.bust = False
+        # num_hits unused
         self.num_hits = 0
+
+    def is_bust(self):
+        if self.points > TwentyOneGame.BLACKJACK:
+            self.bust = True
+        return self.bust
 
 
 class Dealer(Participant):
     def __init__(self):
         super().__init__()
 
-    def hit(self, deck):
+    def show_score(self):
+        return True in [card.hidden for card in self.hand.cards]
+
+    def draw_card(self, deck):
         self.hand += deck.pop()
         self.hand[-1].hidden = True
-        self.num_hits += 1
-
-    def take_turn(self, deck):
-        self.hand.calculate_points()
-        while self.hand.points < 17:
-            self.hit(deck)
-            self.hand.calculate_points()
-        if self.hand.points > TwentyOneGame.BLACKJACK:
-            self.bust = True
-        return
 
 
 class Player(Participant):
@@ -467,49 +506,6 @@ class Player(Participant):
         super().__init__()
         self.wallet = 0
         self.bet = 0
-
-    def take_turn(self, deck):
-        while True:
-            if self.prompt_move() == "hit":
-                self.hit(deck)
-                clear_below_line(10)
-                you_line = [
-                    f"You: {self.hand.get_points()}",
-                    "--",
-                    f"Bet: ${self.bet}",
-                    "--",
-                    f"Cash: ${self.wallet}".center(TwentyOneGame.MAX_WIDTH),
-                ]
-                print(" ".join(you_line).center(TwentyOneGame.MAX_WIDTH))
-                self.hand.display()
-                print_empty_lines()
-                if self.hand.points > TwentyOneGame.BLACKJACK:
-                    self.bust = True
-                    break
-            else:
-                break
-        clear_below_line(18)
-        pause()
-        return
-
-    def prompt_move(self):
-        while True:
-            move = input("> ").strip()
-            try:
-                int(move)
-                if 1 <= move <= 2:
-                    break
-            except ValueError:
-                pass
-
-            clear_below_line(18)
-            print("Please enter 1 to hit or 2 to stay.")
-            print_empty_lines()
-
-        return "hit" if move == 1 else "stay"
-
-    def hit(self, deck):
-        self.hand += deck.pop()
 
     @property
     def wallet(self):
@@ -527,11 +523,23 @@ class Player(Participant):
     def bet(self, amount):
         self._bet = amount
 
+    def hits(self):
+        while True:
+            move = input("> ").strip().casefold()
+            if move in "hs":
+                return move == "h"
+            else:
+                self.display_table()
+                print("Please enter h or s (case-insensitive)")
+                print_empty_lines()
+
+    def draw_card(self, deck):
+        self.hand += deck.pop()
+
 
 class Hand:
     def __init__(self):
         self.cards = []
-        self.points = 0
 
     def __add__(self, card):
         if not isinstance(card, Card):
@@ -544,15 +552,39 @@ class Hand:
         self.cards += [card]
         return self
 
+    @property
+    def points(self):
+        if True in [card.hidden for card in self.cards]:
+            return ""
+        if self.cards:
+            points = sum(
+                [
+                    Card.POINT_VALUES[card.rank]
+                    for card in self.cards
+                    if card.rank != "A"
+                ]
+            )
+            aces = [card.rank for card in self.cards if card.rank == "A"]
+            for ace in aces:
+                if points > 10:
+                    points += Card.POINT_VALUES[ace]["low"]
+                else:
+                    points += Card.POINT_VALUES[ace]["high"]
+            return points
+        return 0
+
     def reveal(self):
         if self.cards:
             for card in self.cards:
                 card.hidden = False
 
-    def get_hand_strs(self):
-        # fmt: off
+    def get_strings(self):
+        if not self.cards:
+            return [""] * 5
+
         hand_strings = []
 
+        # fmt: off
         hand_strings.append(
             [
                 "╭⁻⁻"
@@ -608,6 +640,7 @@ class Hand:
 
         return ["".join(hand_string) for hand_string in hand_strings]
 
+    # deprecated
     def display(self):
         if self.cards:
             line1 = [".--" for _ in self.cards[:-1]] + [".-----."]
@@ -642,22 +675,6 @@ class Hand:
             print("".join(line4).center(TwentyOneGame.MAX_WIDTH))
             print("".join(line5).center(TwentyOneGame.MAX_WIDTH))
 
-    def calculate_points(self):
-        if self.cards:
-            self.points = sum(
-                [
-                    Card.POINT_VALUES[card.rank]
-                    for card in self.cards
-                    if card.rank != "A"
-                ]
-            )
-            aces = [card.rank for card in self.cards if card.rank == "A"]
-            for ace in aces:
-                if self.points > 10:
-                    self.points += Card.POINT_VALUES[ace]["low"]
-                else:
-                    self.points += Card.POINT_VALUES[ace]["high"]
-
     def get_points(self):
         if self.cards:
             if ["hidden" for card in self.cards if card.hidden]:
@@ -689,8 +706,7 @@ class Deck:
         random.shuffle(self.cards)
 
     def needs_reset(self):
-        if Deck.STANDARD_DECK * 0.5 < len(self) < Deck.STANDARD_DECK * 0.75:
-            self.reset()
+        return Deck.STANDARD_DECK * 0.5 < len(self) < Deck.STANDARD_DECK * 0.75
 
     def pop(self, index=0):
         return self.cards.pop()
@@ -729,8 +745,8 @@ game = TwentyOneGame()
 game.initial_deal()
 game.phase = "Cards have been dealt"
 game.display_table()
-pause()
+press_any_key()
 
 clear_below_line(10)
-pause()
+press_any_key()
 game.display_table()
