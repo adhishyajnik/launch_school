@@ -159,6 +159,26 @@ def print_empty_lines(num=1):
         print()
 
 
+def pause_for_keypress(prompt, end_str):
+    print(prompt, end=end_str, flush=True)
+
+    if sys.platform == "win32":
+        import msvcrt
+
+        msvcrt.getch()
+    else:
+        import termios
+        import tty
+
+        fd = sys.stdin.fileno()
+        old_settings = termios.tcgetattr(fd)
+        try:
+            tty.setraw(fd)
+            sys.stdin.read(1)
+        finally:
+            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+
 def concat_choices(choices, sep=", "):
     joined = ""
     num_choices = len(choices)
@@ -444,24 +464,9 @@ class TwentyOneGame:
     def press_any_key(cls, action="continue"):
         prompt = f"Press any key to {action} "
         width = cls.MAX_WIDTH
-        end_char = "\n" + (" " * (width // 2))
-        print(prompt.center(width).rstrip(), end=end_char, flush=True)
+        end_str = "\n" + (" " * (width // 2))
 
-        if sys.platform == "win32":
-            import msvcrt
-
-            msvcrt.getch()
-        else:
-            import termios
-            import tty
-
-            fd = sys.stdin.fileno()
-            old_settings = termios.tcgetattr(fd)
-            try:
-                tty.setraw(fd)
-                sys.stdin.read(1)
-            finally:
-                termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+        pause_for_keypress(prompt.center(width).rstrip(), end_str)
 
     @classmethod
     def press_enter(cls, action="continue"):  # unused
@@ -800,5 +805,3 @@ game = TwentyOneGame()
 # game.skip_intro()
 # game.player.cash = 50
 game.play()
-
-# clear_console()
