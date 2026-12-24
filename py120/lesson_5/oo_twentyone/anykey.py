@@ -7,7 +7,8 @@ if sys.platform == "win32":
 
     m.getch()
 else:
-    import tty, termios
+    import termios
+    import tty
 
     fd = sys.stdin.fileno()
     old_settings = termios.tcgetattr(fd)

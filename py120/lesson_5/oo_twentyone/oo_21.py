@@ -173,6 +173,266 @@ def concat_choices(choices, sep=", "):
     return joined
 
 
+class Card:
+    SUITS = ("Spades", "Hearts", "Clubs", "Diamonds")
+    SUIT_SYMBOLS = ("♠", "♥", "♣", "♦")
+    RANKS = tuple([str(num) for num in range(2, 11)] + list("JQKA"))
+    POINT_VALUES = (
+        {rank: int(rank) for rank in RANKS if rank.isdigit()}
+        | {rank: 10 for rank in RANKS if rank in "JQK"}
+        | {"A": {"high": 11, "low": 1}}
+    )
+
+    def __init__(self, rank, suit, hidden=False):
+        self.rank = rank
+        self.points = self.POINT_VALUES[rank]
+        self.suit = suit
+        self.symbol = self.SUIT_SYMBOLS[self.SUITS.index(self.suit)]
+        self.hidden = hidden
+
+    def __str__(self):
+        return f"{self.rank} of {self.suit}"
+
+    @property
+    def hidden(self):
+        return self._hidden
+
+    @hidden.setter
+    def hidden(self, boolean):
+        self._hidden = bool(boolean)
+
+
+class Deck:
+    STANDARD_DECK = 52
+    RESHUFFLE_AT = 26
+
+    def __init__(self):
+        self.reset()
+
+    # maybe not needed
+    def __str__(self):
+        return str([(card.rank, card.suit) for card in self.cards])
+
+    def __len__(self):
+        return len(self.cards)
+
+    def reset(self):
+        self.cards = [
+            Card(rank, suit) for rank in Card.RANKS for suit in Card.SUITS
+        ]
+        random.shuffle(self.cards)
+
+    def needs_reset(self):
+        return len(self) < (self.RESHUFFLE_AT)
+
+    def pop(self, index=0):
+        return self.cards.pop(index)
+
+
+class Hand:
+    def __init__(self):
+        self.cards = []
+
+    def __add__(self, card):
+        if not isinstance(card, Card):
+            return NotImplemented
+        return self.cards + [card]
+
+    def __iadd__(self, card):
+        if not isinstance(card, Card):
+            return NotImplemented
+        self.cards += [card]
+        return self
+
+    def __len__(self):
+        return len(self.cards)
+
+    @property
+    def points(self):
+        if self.cards:
+            points = sum(
+                [
+                    Card.POINT_VALUES[card.rank]
+                    for card in self.cards
+                    if card.rank != "A"
+                ]
+            )
+            aces = [card.rank for card in self.cards if card.rank == "A"]
+            for ace in aces:
+                if points > 10:
+                    points += Card.POINT_VALUES[ace]["low"]
+                else:
+                    points += Card.POINT_VALUES[ace]["high"]
+            return points
+        return 0
+
+    def get_strings(self):
+        if not self.cards:
+            return [""] * 5
+
+        hand_strings = []
+
+        # fmt: off
+        hand_strings.append(
+            [
+                "╭⁻⁻"
+                if card != self.cards[-1]
+                else "╭⁻⁻⁻⁻⁻╮"
+                for card in self.cards
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "|  "
+                if card.hidden
+                else f"|{card.rank.ljust(2)}"
+                for card in self.cards[:-1]
+            ] + [
+                "|     |"
+                if self.cards[-1].hidden
+                else f"|{self.cards[-1].rank.ljust(5)}|"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "|  "
+                for _ in self.cards[:-1]
+            ] + [
+                "|     |" if self.cards[-1].hidden
+                else f"|{self.cards[-1].symbol.center(5)}|"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "|  "
+                for _ in self.cards[:-1]
+            ] + [
+                "|     |"
+                if self.cards[-1].hidden
+                else f"|{self.cards[-1].rank.rjust(5)}|"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "╰−−"
+                if card != self.cards[-1]
+                else "╰−−−−−╯"
+                for card in self.cards
+            ]
+        )
+        # fmt: on
+
+        return ["".join(hand_string) for hand_string in hand_strings]
+
+    def is_unrevealed(self):
+        return True in [card.hidden for card in self.cards]
+
+    def reveal(self):
+        if self.cards:
+            for card in self.cards:
+                card.hidden = False
+
+
+class Participant:
+    def __init__(self):
+        self.reset()
+
+    @property
+    def points(self):
+        return self.hand.points
+
+    @property
+    def is_bust(self):
+        return self.points > TwentyOneGame.BLACKJACK
+
+    def reset(self):
+        self.hand = Hand()
+        self.win = False
+
+    def header(self):
+        name = "DEALER" if self.__class__ is Dealer else "YOU"
+        score = f" - {self.points} PTS."
+
+        if not self.hand.cards:
+            name = ""
+        if len(self.hand.cards) < 2 or self.hand.is_unrevealed():
+            score = ""
+
+        return name + score
+
+    def draw_card(self, deck):
+        self.hand += deck.pop()
+
+
+class Dealer(Participant):
+    def __init__(self):
+        super().__init__()
+
+    def draw_card(self, deck):
+        super().draw_card(deck)
+        self.hand.cards[-1].hidden = len(self.hand.cards) > 1
+
+
+class Player(Participant):
+    def __init__(self):
+        super().__init__()
+        self.cash = 0
+        self.bet = 0
+        self.initial_cash = 0
+        self.quit = False
+
+    @property
+    def net(self):
+        return self.cash - self.initial_cash
+
+    @property
+    def cash(self):
+        return self._cash
+
+    @cash.setter
+    def cash(self, amount):
+        if not isinstance(amount, int):
+            return NotImplemented
+
+        self._cash = amount
+
+    @property
+    def bet(self):
+        return self._bet
+
+    @bet.setter
+    def bet(self, amount):
+        if not isinstance(amount, int):
+            return NotImplemented
+
+        self._bet = min(amount, self.cash)
+
+    def header(self):
+        if not self.quit:
+            header = super().header()
+            bet = f" | BET: ${self.bet}"
+            cash = f" | CASH: ${self.cash}"
+            if not self.bet and not header:
+                bet = ""
+                cash = cash[3:]
+
+            return header + bet + cash
+        else:
+            winnings_losses = "WINNINGS" if self.net >= 0 else "LOSSES"
+            amount = abs(self.net)
+            return f"TOTAL {winnings_losses}: ${amount}"
+
+    def out_of_cash(self):
+        return self.cash <= 0
+
+    def draw_card(self, deck):
+        self.hand += deck.pop()
+
+
 class TwentyOneGame:
     BLACKJACK = 21
     DEALER_HIT_THRESHHOLD = 17
@@ -181,8 +441,8 @@ class TwentyOneGame:
     DELAY = 0.4
 
     @classmethod
-    def press_any_key(cls, verb="continue"):
-        prompt = f"Press any key to {verb} "
+    def press_any_key(cls, action="continue"):
+        prompt = f"Press any key to {action} "
         width = cls.MAX_WIDTH
         end_char = "\n" + (" " * (width // 2))
         print(prompt.center(width).rstrip(), end=end_char, flush=True)
@@ -192,7 +452,8 @@ class TwentyOneGame:
 
             msvcrt.getch()
         else:
-            import tty, termios
+            import termios
+            import tty
 
             fd = sys.stdin.fileno()
             old_settings = termios.tcgetattr(fd)
@@ -203,8 +464,8 @@ class TwentyOneGame:
                 termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
 
     @classmethod
-    def press_enter(cls, verb="continue"):  # unused
-        prompt = f"Press enter to {verb} "
+    def press_enter(cls, action="continue"):  # unused
+        prompt = f"Press enter to {action} "
         width = cls.MAX_WIDTH
         end_char = "\n" + (" " * (width // 2))
         print(prompt.center(width).rstrip(), end=end_char)
@@ -283,8 +544,10 @@ class TwentyOneGame:
             (31, "", 24),
         ]
 
+        def_char = "█"
+
         lines = [
-            self.star_borders(line[0], line[1], line[2], border_char="#")
+            self.star_borders(line[0], line[1], line[2], border_char=def_char)
             for line in card_table_layout
         ]
 
@@ -457,10 +720,10 @@ class TwentyOneGame:
             self.press_any_key()
 
         if self.player.out_of_cash():
-            self.display_table(  # fmt: skip
+            self.display_table(
                 "How much cash do you want to play with?",
                 show_headers=False,
-            )
+            )  # fmt: skip
 
             self.player.cash = self.validated_prompt(int, prompt="$")
 
@@ -469,10 +732,10 @@ class TwentyOneGame:
         while True:  # play rounds until player quits/runs out of cash
             if self.deck.needs_reset():
                 self.deck.reset()
-                self.display_table(  # fmt: skip
+                self.display_table(
                     "The deck has been shuffled",
                     show_headers=False,
-                )
+                )  # fmt: skip
 
                 self.press_any_key()
 
@@ -531,266 +794,6 @@ class TwentyOneGame:
         self.dealer.reset()
         self.player.quit = True
         self.display_table("Thanks for playing Twenty-One! Goodbye!")
-
-
-class Participant:
-    def __init__(self):
-        self.reset()
-
-    @property
-    def points(self):
-        return self.hand.points
-
-    @property
-    def is_bust(self):
-        return self.points > TwentyOneGame.BLACKJACK
-
-    def reset(self):
-        self.hand = Hand()
-        self.win = False
-
-    def header(self):
-        name = "DEALER" if self.__class__ is Dealer else "YOU"
-        score = f" - {self.points} PTS."
-
-        if not self.hand.cards:
-            name = ""
-        if len(self.hand.cards) < 2 or self.hand.is_unrevealed():
-            score = ""
-
-        return name + score
-
-    def draw_card(self, deck):
-        self.hand += deck.pop()
-
-
-class Dealer(Participant):
-    def __init__(self):
-        super().__init__()
-
-    def draw_card(self, deck):
-        super().draw_card(deck)
-        self.hand.cards[-1].hidden = len(self.hand.cards) > 1
-
-
-class Player(Participant):
-    def __init__(self):
-        super().__init__()
-        self.cash = 0
-        self.bet = 0
-        self.initial_cash = 0
-        self.quit = False
-
-    @property
-    def net(self):
-        return self.cash - self.initial_cash
-
-    @property
-    def cash(self):
-        return self._cash
-
-    @cash.setter
-    def cash(self, amount):
-        if not isinstance(amount, int):
-            return NotImplemented
-
-        self._cash = amount
-
-    @property
-    def bet(self):
-        return self._bet
-
-    @bet.setter
-    def bet(self, amount):
-        if not isinstance(amount, int):
-            return NotImplemented
-
-        self._bet = min(amount, self.cash)
-
-    def header(self):
-        if not self.quit:
-            header = super().header()
-            bet = f" | BET: ${self.bet}"
-            cash = f" | CASH: ${self.cash}"
-            if not self.bet and not header:
-                bet = ""
-                cash = cash[3:]
-
-            return header + bet + cash
-        else:
-            winnings_losses = "WINNINGS" if self.net >= 0 else "LOSSES"
-            amount = abs(self.net)
-            return f"TOTAL {winnings_losses}: ${amount}"
-
-    def out_of_cash(self):
-        return self.cash <= 0
-
-    def draw_card(self, deck):
-        self.hand += deck.pop()
-
-
-class Hand:
-    def __init__(self):
-        self.cards = []
-
-    def __add__(self, card):
-        if not isinstance(card, Card):
-            return NotImplemented
-        return self.cards + [card]
-
-    def __iadd__(self, card):
-        if not isinstance(card, Card):
-            return NotImplemented
-        self.cards += [card]
-        return self
-
-    def __len__(self):
-        return len(self.cards)
-
-    @property
-    def points(self):
-        if self.cards:
-            points = sum(
-                [
-                    Card.POINT_VALUES[card.rank]
-                    for card in self.cards
-                    if card.rank != "A"
-                ]
-            )
-            aces = [card.rank for card in self.cards if card.rank == "A"]
-            for ace in aces:
-                if points > 10:
-                    points += Card.POINT_VALUES[ace]["low"]
-                else:
-                    points += Card.POINT_VALUES[ace]["high"]
-            return points
-        return 0
-
-    def get_strings(self):
-        if not self.cards:
-            return [""] * 5
-
-        hand_strings = []
-
-        # fmt: off
-        hand_strings.append(
-            [
-                "╭⁻⁻"
-                if card != self.cards[-1]
-                else "╭⁻⁻⁻⁻⁻╮"
-                for card in self.cards
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "|  "
-                if card.hidden
-                else f"|{card.rank.ljust(2)}"
-                for card in self.cards[:-1]
-            ] + [
-                "|     |"
-                if self.cards[-1].hidden
-                else f"|{self.cards[-1].rank.ljust(5)}|"
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "|  "
-                for _ in self.cards[:-1]
-            ] + [
-                "|     |" if self.cards[-1].hidden
-                else f"|{self.cards[-1].symbol.center(5)}|"
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "|  "
-                for _ in self.cards[:-1]
-            ] + [
-                "|     |"
-                if self.cards[-1].hidden
-                else f"|{self.cards[-1].rank.rjust(5)}|"
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "╰−−"
-                if card != self.cards[-1]
-                else "╰−−−−−╯"
-                for card in self.cards
-            ]
-        )
-        # fmt: on
-
-        return ["".join(hand_string) for hand_string in hand_strings]
-
-    def is_unrevealed(self):
-        return True in [card.hidden for card in self.cards]
-
-    def reveal(self):
-        if self.cards:
-            for card in self.cards:
-                card.hidden = False
-
-
-class Deck:
-    STANDARD_DECK = 52
-    RESHUFFLE_AT = 26
-
-    def __init__(self):
-        self.reset()
-
-    # maybe not needed
-    def __str__(self):
-        return str([(card.rank, card.suit) for card in self.cards])
-
-    def __len__(self):
-        return len(self.cards)
-
-    def reset(self):
-        self.cards = [
-            Card(rank, suit) for rank in Card.RANKS for suit in Card.SUITS
-        ]
-        random.shuffle(self.cards)
-
-    def needs_reset(self):
-        return len(self) < (self.RESHUFFLE_AT)
-
-    def pop(self, index=0):
-        return self.cards.pop(index)
-
-
-class Card:
-    SUITS = ("Spades", "Hearts", "Clubs", "Diamonds")
-    SUIT_SYMBOLS = ("♠", "♥", "♣", "♦")
-    RANKS = tuple([str(num) for num in range(2, 11)] + list("JQKA"))
-    POINT_VALUES = {
-        **{rank: int(rank) for rank in RANKS if rank.isdigit()},
-        **{rank: 10 for rank in RANKS if rank in "JQK"},
-        **{"A": {"high": 11, "low": 1}},
-    }
-
-    def __init__(self, rank, suit, hidden=False):
-        self.rank = rank
-        self.points = self.POINT_VALUES[rank]
-        self.suit = suit
-        self.symbol = self.SUIT_SYMBOLS[self.SUITS.index(self.suit)]
-        self.hidden = hidden
-
-    def __str__(self):
-        return f"{self.rank} of {self.suit}"
-
-    @property
-    def hidden(self):
-        return self._hidden
-
-    @hidden.setter
-    def hidden(self, boolean):
-        self._hidden = bool(boolean)
 
 
 game = TwentyOneGame()
