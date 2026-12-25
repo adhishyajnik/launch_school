@@ -209,9 +209,30 @@ class Card:
         self.suit = suit
         self.symbol = self.SUIT_SYMBOLS[self.SUITS.index(self.suit)]
         self.hidden = hidden
+        self.strings = self.get_strings()
 
     def __str__(self):
         return f"{self.rank} of {self.suit}"
+
+    def get_strings(self, width=5):
+        hline = "─" * width
+
+        if self.hidden:
+            rankL, rankR, suitC = [" " * width] * 3
+        else:
+            if width >= 2:
+                rankL = self.rank.ljust(width)
+                rankR = self.rank.rjust(width)
+            if width >= 3:
+                suitC = self.symbol.center(width)
+
+        line1 = f"╭{hline}╮"
+        line2 = f"│{rankL}│"
+        line3 = f"│{suitC}│"
+        line4 = f"│{rankR}│"
+        line5 = f"╰{hline}╯"
+
+        return [line1, line2, line3, line4, line5]
 
     @property
     def hidden(self):
@@ -286,7 +307,8 @@ class Hand:
             return points
         return 0
 
-    def get_strings(self):
+    # deprecated
+    def get_strings_v1(self):
         if not self.cards:
             return [""] * 5
 
@@ -295,52 +317,52 @@ class Hand:
         # fmt: off
         hand_strings.append(
             [
-                "╭⁻⁻"
+                "╭──"
                 if card != self.cards[-1]
-                else "╭⁻⁻⁻⁻⁻╮"
+                else "╭─────╮"
                 for card in self.cards
             ]
         )
 
         hand_strings.append(
             [
-                "|  "
+                "│  "
                 if card.hidden
                 else f"|{card.rank.ljust(2)}"
                 for card in self.cards[:-1]
             ] + [
-                "|     |"
+                "│     │"
                 if self.cards[-1].hidden
-                else f"|{self.cards[-1].rank.ljust(5)}|"
+                else f"│{self.cards[-1].rank.ljust(5)}│"
             ]
         )
 
         hand_strings.append(
             [
-                "|  "
+                "│  "
                 for _ in self.cards[:-1]
             ] + [
-                "|     |" if self.cards[-1].hidden
-                else f"|{self.cards[-1].symbol.center(5)}|"
+                "│     │" if self.cards[-1].hidden
+                else f"│{self.cards[-1].symbol.center(5)}│"
             ]
         )
 
         hand_strings.append(
             [
-                "|  "
+                "│  "
                 for _ in self.cards[:-1]
             ] + [
-                "|     |"
+                "│     │"
                 if self.cards[-1].hidden
-                else f"|{self.cards[-1].rank.rjust(5)}|"
+                else f"│{self.cards[-1].rank.rjust(5)}│"
             ]
         )
 
         hand_strings.append(
             [
-                "╰−−"
+                "╰──"
                 if card != self.cards[-1]
-                else "╰−−−−−╯"
+                else "╰─────╯"
                 for card in self.cards
             ]
         )
@@ -355,6 +377,123 @@ class Hand:
         if self.cards:
             for card in self.cards:
                 card.hidden = False
+
+    # WIP
+    def reveal_hole_strings(self):
+        if not self.cards:
+            return [""] * 5
+
+        hand_strings = []
+
+        # fmt: off
+        hand_strings.append(
+            [
+                "╭──"
+                if card != self.cards[-1]
+                else "╭─────╮"
+                for card in self.cards
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "│  "
+                if card.hidden
+                else f"|{card.rank.ljust(2)}"
+                for card in self.cards[:-1]
+            ] + [
+                "│     │"
+                if self.cards[-1].hidden
+                else f"│{self.cards[-1].rank.ljust(5)}│"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "│  "
+                for _ in self.cards[:-1]
+            ] + [
+                "│     │" if self.cards[-1].hidden
+                else f"│{self.cards[-1].symbol.center(5)}│"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "│  "
+                for _ in self.cards[:-1]
+            ] + [
+                "│     │"
+                if self.cards[-1].hidden
+                else f"│{self.cards[-1].rank.rjust(5)}│"
+            ]
+        )
+
+        hand_strings.append(
+            [
+                "╰──"
+                if card != self.cards[-1]
+                else "╰─────╯"
+                for card in self.cards
+            ]
+        )
+        # fmt: on
+
+        return ["".join(hand_string) for hand_string in hand_strings]
+
+    def overlap_cards(
+        self, next_card, width=5, strings=["", "", "", "", ""], overlap=4
+    ):
+        next_card_strings = next_card.get_strings(width)
+        return [
+            strings[idx][:-overlap] + next_card_strings[idx]
+            for idx in range(len(strings))
+        ]
+
+    def get_strings(self):
+        lines = [""] * 5
+        if self.cards:
+            for card in self.cards:
+                lines = self.overlap_cards(card, strings=lines)
+
+        return lines
+
+    # need to move this to 21game class
+    # need to add display table to each iter
+    # and update how display table gets its hand strings
+    def flip_hole(self):
+        hole_width = 4
+        hole_overlap = 3
+
+        # flip hole card
+        while hole_width < 5:
+            upcard_strings = self.cards[0].get_strings()
+            hand_strings = self.overlap_cards(
+                self.cards[1],
+                width=hole_width,
+                strings=upcard_strings,
+                overlap=hole_overlap,
+            )
+            if hole_width == 0:
+                self.cards[0].hidden = False
+
+            # display table with current hand strings
+            time.sleep(0.1)
+
+            hole_width = abs(hole_width - 1)
+            hole_overlap = max(hole_overlap - 1, -3)
+
+        # slide hole card left
+        for new_overlap in range(hole_overlap, 5):
+            upcard_strings = self.cards[0].get_strings()
+            hand_strings = self.overlap_cards(
+                self.cards[1],
+                strings=upcard_strings,
+                overlap=new_overlap,
+            )
+
+            # display table with current hand strings
+            time.sleep(0.1)
 
 
 class Participant:
@@ -802,6 +941,7 @@ class TwentyOneGame:
 
 
 game = TwentyOneGame()
+
 # game.skip_intro()
 # game.player.cash = 50
 game.play()
