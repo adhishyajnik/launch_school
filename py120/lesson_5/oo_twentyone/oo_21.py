@@ -220,11 +220,19 @@ class Card:
         if self.hidden:
             rankL, rankR, suitC = [" " * width] * 3
         else:
-            if width >= 2:
-                rankL = self.rank.ljust(width)
-                rankR = self.rank.rjust(width)
-            if width >= 3:
-                suitC = self.symbol.center(width)
+            rankL = self.rank
+            rankR = self.rank
+            suitC = self.symbol
+
+        if width < 2:
+            rankL = ""
+            rankR = ""
+        if width < 3:
+            suitC = ""
+
+        rankL = rankL.ljust(width)
+        rankR = rankR.rjust(width)
+        suitC = suitC.center(width)
 
         line1 = f"╭{hline}╮"
         line2 = f"│{rankL}│"
@@ -373,81 +381,15 @@ class Hand:
     def is_unrevealed(self):
         return True in [card.hidden for card in self.cards]
 
-    def reveal(self):
-        if self.cards:
-            for card in self.cards:
-                card.hidden = False
-
-    # WIP
-    def reveal_hole_strings(self):
-        if not self.cards:
-            return [""] * 5
-
-        hand_strings = []
-
-        # fmt: off
-        hand_strings.append(
-            [
-                "╭──"
-                if card != self.cards[-1]
-                else "╭─────╮"
-                for card in self.cards
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "│  "
-                if card.hidden
-                else f"|{card.rank.ljust(2)}"
-                for card in self.cards[:-1]
-            ] + [
-                "│     │"
-                if self.cards[-1].hidden
-                else f"│{self.cards[-1].rank.ljust(5)}│"
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "│  "
-                for _ in self.cards[:-1]
-            ] + [
-                "│     │" if self.cards[-1].hidden
-                else f"│{self.cards[-1].symbol.center(5)}│"
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "│  "
-                for _ in self.cards[:-1]
-            ] + [
-                "│     │"
-                if self.cards[-1].hidden
-                else f"│{self.cards[-1].rank.rjust(5)}│"
-            ]
-        )
-
-        hand_strings.append(
-            [
-                "╰──"
-                if card != self.cards[-1]
-                else "╰─────╯"
-                for card in self.cards
-            ]
-        )
-        # fmt: on
-
-        return ["".join(hand_string) for hand_string in hand_strings]
-
     def overlap_cards(
-        self, next_card, width=5, strings=["", "", "", "", ""], overlap=4
+        self, next_card, width=5, strings=("", "", "", "", ""), overlap=4
     ):
         next_card_strings = next_card.get_strings(width)
+        overlap_idx = len(strings[0]) - overlap
+        offset = abs(min(overlap, 0))
         return [
-            strings[idx][:-overlap] + next_card_strings[idx]
-            for idx in range(len(strings))
+            string[:overlap_idx] + (" " * offset) + next_card_strings[idx]
+            for idx, string in enumerate(strings)
         ]
 
     def get_strings(self):
@@ -457,43 +399,6 @@ class Hand:
                 lines = self.overlap_cards(card, strings=lines)
 
         return lines
-
-    # need to move this to 21game class
-    # need to add display table to each iter
-    # and update how display table gets its hand strings
-    def flip_hole(self):
-        hole_width = 4
-        hole_overlap = 3
-
-        # flip hole card
-        while hole_width < 5:
-            upcard_strings = self.cards[0].get_strings()
-            hand_strings = self.overlap_cards(
-                self.cards[1],
-                width=hole_width,
-                strings=upcard_strings,
-                overlap=hole_overlap,
-            )
-            if hole_width == 0:
-                self.cards[0].hidden = False
-
-            # display table with current hand strings
-            time.sleep(0.1)
-
-            hole_width = abs(hole_width - 1)
-            hole_overlap = max(hole_overlap - 1, -3)
-
-        # slide hole card left
-        for new_overlap in range(hole_overlap, 5):
-            upcard_strings = self.cards[0].get_strings()
-            hand_strings = self.overlap_cards(
-                self.cards[1],
-                strings=upcard_strings,
-                overlap=new_overlap,
-            )
-
-            # display table with current hand strings
-            time.sleep(0.1)
 
 
 class Participant:
@@ -533,7 +438,8 @@ class Dealer(Participant):
 
     def draw_card(self, deck):
         super().draw_card(deck)
-        self.hand.cards[-1].hidden = len(self.hand.cards) > 1
+        if len(self.hand) == 2:
+            self.hand.cards[-1].hidden = True
 
 
 class Player(Participant):
@@ -598,6 +504,8 @@ class TwentyOneGame:
     MAX_WIDTH = 79
     INIT_DEAL = 2
     DELAY = 0.4
+    BORDER_WEIGHT = 3
+    BORDER_CHAR = "█"
 
     @classmethod
     def press_any_key(cls, action="continue"):
@@ -617,22 +525,50 @@ class TwentyOneGame:
     @classmethod
     def star_borders(
         cls,
-        border_width,
+        weight=BORDER_WEIGHT,
         content="",
-        margin=0,
-        border_char="*",
+        margin_O=0,
+        margin_I_L=None,
+        margin_I_R=None,
+        border_char=BORDER_CHAR,
         full_width=MAX_WIDTH,
     ):
-        if border_width >= full_width:
-            return border_char * border_width
-        if border_width + (margin * 2) >= full_width:
-            return (" " * margin) + (border_char * border_width)
-        remaining_space = full_width - (margin * 2) - (border_width * 2)
+
+        if weight + (margin_O * 2) == full_width:
+            return (" " * margin_O) + (border_char[0] * weight)
+
+        leftover_table_space = (
+            full_width - (margin_O * 2) - (weight * 2) - len(content)
+        )
+
+        # default horiz center content on the table
+        if not margin_I_L and not margin_I_R:
+            margin_I_L = leftover_table_space // 2
+            margin_I_R = leftover_table_space - margin_I_L
+
+        elif margin_I_L and not margin_I_R:  # left align content
+            margin_I_L = min(margin_I_L, leftover_table_space)
+            margin_I_R = leftover_table_space - margin_I_L
+
+        elif not margin_I_L and margin_I_R:  # right align content
+            margin_I_R = min(margin_I_R, leftover_table_space)
+            margin_I_L = leftover_table_space - margin_I_R
+
+        elif margin_I_L + margin_I_R != leftover_table_space:  # custom align
+            difference = leftover_table_space - margin_I_L - margin_I_R
+
+            dif_L = difference // 2
+            dif_R = difference - dif_L
+            margin_I_L += dif_L
+            margin_I_R += dif_R
+
         return (
-            (" " * margin)
-            + (border_char * border_width)
-            + (content.center(remaining_space))
-            + (border_char * border_width)
+            (" " * margin_O)
+            + (border_char[0] * weight)
+            + (" " * margin_I_L)
+            + content
+            + (" " * margin_I_R)
+            + (border_char[0] * weight)
         )
 
     def __init__(self):
@@ -656,42 +592,63 @@ class TwentyOneGame:
         else:
             self._skip_intro = bool(boolean)
 
-    def display_table(self, msg=None, show_headers=True):
+    def display_table(
+        self,
+        msg=None,
+        show_headers=True,
+        dealer_hand_strs=None,
+        player_hand_strs=None,
+        d_margins_L=None,
+        d_margins_R=None,
+    ):
         # message can be cleared by passing an empty string literal
         if isinstance(msg, str):
             self.message = msg
 
-        dealer_hand_strings = self.dealer.hand.get_strings()
-        player_hand_strings = self.player.hand.get_strings()
+        if not dealer_hand_strs:
+            dealer_hand_strs = self.dealer.hand.get_strings()
+
+        if not player_hand_strs:
+            player_hand_strs = self.player.hand.get_strings()
 
         dealer_header = self.dealer.header() if show_headers else ""
         player_header = self.player.header() if show_headers else ""
 
+        if not d_margins_L:
+            d_margins_L = [None] * 5
+        if not d_margins_R:
+            d_margins_R = [None] * 5
+
         card_table_layout = [
-            (79, "", 0),
-            (3, dealer_header, 0),
-            (3, dealer_hand_strings[0], 0),
-            (3, dealer_hand_strings[1], 0),
-            (3, dealer_hand_strings[2], 0),
-            (3, dealer_hand_strings[3], 1),
-            (3, dealer_hand_strings[4], 1),
-            (3, "", 1),
-            (3, self.message, 2),
-            (3, "", 2),
-            (3, player_header, 3),
-            (3, player_hand_strings[0], 5),
-            (4, player_hand_strings[1], 6),
-            (4, player_hand_strings[2], 9),
-            (4, player_hand_strings[3], 11),
-            (5, player_hand_strings[4], 13),
-            (9, "", 17),
-            (31, "", 24),
+            (79, "", 0, None, None),
+            (3, dealer_header, 0, None, None),
+            (3, dealer_hand_strs[0], 0, d_margins_L[0], d_margins_R[0]),
+            (3, dealer_hand_strs[1], 0, d_margins_L[1], d_margins_R[1]),
+            (3, dealer_hand_strs[2], 0, d_margins_L[2], d_margins_R[2]),
+            (3, dealer_hand_strs[3], 1, d_margins_L[3], d_margins_R[3]),
+            (3, dealer_hand_strs[4], 1, d_margins_L[4], d_margins_R[4]),
+            (3, "", 1, None, None),
+            (3, self.message, 2, None, None),
+            (3, "", 2, None, None),
+            (3, player_header, 3, None, None),
+            (3, player_hand_strs[0], 5, None, None),
+            (4, player_hand_strs[1], 6, None, None),
+            (4, player_hand_strs[2], 9, None, None),
+            (4, player_hand_strs[3], 11, None, None),
+            (5, player_hand_strs[4], 13, None, None),
+            (9, "", 17, None, None),
+            (31, "", 24, None, None),
         ]
 
-        def_char = "█"
-
         lines = [
-            self.star_borders(line[0], line[1], line[2], border_char=def_char)
+            self.star_borders(
+                weight=line[0],
+                content=line[1],
+                margin_O=line[2],
+                margin_I_L=line[3],
+                margin_I_R=line[4],
+                border_char=self.BORDER_CHAR,
+            )
             for line in card_table_layout
         ]
 
@@ -699,6 +656,48 @@ class TwentyOneGame:
         for line in lines:
             print(line)
         print("" * (self.MAX_WIDTH // 2))
+
+    def reveal_dealer_hand(self):
+        hole_overlap = 4
+        margins_I_L = [31, 31, 31, 30, 30]
+
+        # flip hole card
+        for hole_width in range(5, -6, -1):
+            upcard_strings = self.dealer.hand.cards[0].get_strings()
+            hand_strings = self.dealer.hand.overlap_cards(
+                next_card=self.dealer.hand.cards[1],
+                width=abs(hole_width),
+                strings=upcard_strings,
+                overlap=hole_overlap,
+            )
+
+            if hole_width == 0:
+                self.dealer.hand.cards[1].hidden = False
+
+            self.display_table(
+                msg="Dealer reveals",
+                dealer_hand_strs=hand_strings,
+                d_margins_L=margins_I_L,
+            )
+            time.sleep(1 / 24)
+
+            hole_overlap = max(hole_overlap - 1, -2)
+
+        # slide hole card left
+        for new_overlap in range(hole_overlap, 5):
+            upcard_strings = self.dealer.hand.cards[0].get_strings()
+            hand_strings = self.dealer.hand.overlap_cards(
+                self.dealer.hand.cards[1],
+                strings=upcard_strings,
+                overlap=new_overlap,
+            )
+
+            self.display_table(
+                msg="Dealer reveals",
+                dealer_hand_strs=hand_strings,
+                d_margins_L=margins_I_L,
+            )
+            time.sleep(1 / 24)
 
     def ellipses_message(self, delay=DELAY, times=1, align="center"):
         time.sleep(delay)
@@ -782,11 +781,11 @@ class TwentyOneGame:
         while True:
             if self.validated_prompt(str, choices="hs") == "h":
                 self.player.draw_card(self.deck)
-                self.display_table()
                 if self.player.is_bust:
                     self.dealer.win = True
                     self.display_table("You went bust")
                     break
+                self.display_table()
             else:
                 break
 
@@ -811,14 +810,6 @@ class TwentyOneGame:
         else:
             self.display_table("Dealer stayed")
 
-    def reveal(self, delay=DELAY):
-        self.display_table("Reveal!")
-        time.sleep(delay)
-        for card in self.dealer.hand.cards[1:]:
-            card.hidden = False
-            self.display_table()
-            time.sleep(delay)
-
     def winner_or_tie(self):
         if self.player.points > self.dealer.points:
             self.player.win = True
@@ -835,14 +826,22 @@ class TwentyOneGame:
 
         time.sleep(delay)
 
+    def blackjack_mult(self):
+        if self.player.is_bust:
+            return 1
+        elif 21 in [self.dealer.points, self.player.points]:
+            return 2
+        else:
+            return 1
+
     def pay_out(self):
         if self.player.win:
-            self.player.cash += self.player.bet
+            self.player.cash += self.player.bet * self.blackjack_mult()
         elif self.dealer.win:
-            self.player.cash -= self.player.bet
+            self.player.cash -= self.player.bet * self.blackjack_mult()
 
     def display_bet_result(self):
-        net = self.player.bet
+        net = self.player.bet * self.blackjack_mult()
         self.player.bet = 0
         if self.player.win:
             self.display_table(f"You won ${net}")
@@ -899,22 +898,24 @@ class TwentyOneGame:
 
             self.press_any_key()
 
+            self.reveal_dealer_hand()
+
             if not self.player.is_bust:
                 self.dealer_turn()
+                # if dealer is at 17 or above, no ellipses;
+                # immediately show stay or bust message
 
                 self.press_any_key()
 
             if not self.player.is_bust and not self.dealer.is_bust:
-                self.reveal()
-
-                self.winner_or_tie()
-                self.display_result()
+                self.winner_or_tie()  # update with accurate tiebreakers, tie -> push
+                self.display_result()  # update with accurate tiebreakers, tie -> push
 
                 self.press_any_key()
 
             if self.player.win or self.dealer.win:
                 self.pay_out()
-                self.display_bet_result()
+                self.display_bet_result()  # update with accurate tiebreakers, tie -> push
 
                 self.press_any_key()
             else:
@@ -942,6 +943,6 @@ class TwentyOneGame:
 
 game = TwentyOneGame()
 
-# game.skip_intro()
-# game.player.cash = 50
+game.skip_intro()
+game.player.cash = 50
 game.play()
